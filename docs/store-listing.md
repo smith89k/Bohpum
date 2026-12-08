@@ -25,6 +25,11 @@ Newest first; the app's own What's new window is src/notes.js. Every release get
 "New in this version:", then one line per change, "- Name: what it does, in plain words." One line each, no wrapping.
 scripts/check-notes.js stops the build without it.)
 
+### 0.3.3
+
+New in this version:
+- Guide lines: resizing or moving a box until it touches a guide no longer brings up scroll bars that make the page jump.
+
 ### 0.3.2
 
 New in this version:

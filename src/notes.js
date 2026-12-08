@@ -10,6 +10,9 @@ const KINDS = Object.freeze(['new', 'improved', 'fixed', 'removed']); // the win
 const N = (version, date, notes) => Object.freeze({ version, date, notes: Object.freeze(notes.map(([kind, text]) => Object.freeze({ kind, text }))) });
 
 const NOTES = Object.freeze([
+  N('0.3.3', '2026-12-08', [
+    ['fixed', 'Resizing or moving a box until it touches a guide no longer brings up scroll bars that make the page jump. The guide lines now stop at the edge of the grey area around the page.']
+  ]),
   N('0.3.2', '2026-11-05', [
     ['new', 'When a newer Bohpum is in the Microsoft Store, a small badge appears at the right end of the title bar. Click it to see the download go from this version to the new one, then press Install. Nothing opens over your work by itself.'],
     ['improved', 'Help › Check for Updates opens the same panel and tells you whether you have the newest version.']
