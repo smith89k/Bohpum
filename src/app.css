@@ -229,8 +229,9 @@ body.page-dragging, body.page-dragging * { cursor: grabbing !important; }
 #guides { position: absolute; inset: 0; pointer-events: none; }
 .mguide { position: absolute; border: 0 dashed var(--margin-guide); opacity: .7; }
 .uguide { position: absolute; pointer-events: auto; }
-.uguide.v { top: -2000mm; bottom: -2000mm; cursor: ew-resize; }
-.uguide.h { left: -2000mm; right: -2000mm; cursor: ns-resize; }
+/* their length is set in renderGuides (app.js): across the stage, never past it, or the work area would scroll */
+.uguide.v { cursor: ew-resize; }
+.uguide.h { cursor: ns-resize; }
 .uguide::after { content: ""; position: absolute; background: var(--guide); }
 .uguide.v::after { left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); }
 .uguide.h::after { top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-50%); }

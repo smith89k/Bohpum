@@ -199,8 +199,9 @@ function renderGuides() {
     Object.assign(mg.style, { left: m.l + 'mm', top: m.t + 'mm', right: m.r + 'mm', bottom: m.b + 'mm', borderWidth: px + 'mm' });
     g.append(mg);
   }
-  S.doc.guides.v.forEach((x, i) => { const e = document.createElement('div'); e.className = 'uguide v'; e.dataset.axis = 'v'; e.dataset.i = i; e.style.left = (x - 3 * px) + 'mm'; e.style.width = 6 * px + 'mm'; g.append(e); });
-  S.doc.guides.h.forEach((y, i) => { const e = document.createElement('div'); e.className = 'uguide h'; e.dataset.axis = 'h'; e.dataset.i = i; e.style.top = (y - 3 * px) + 'mm'; e.style.height = 6 * px + 'mm'; g.append(e); });
+  const sp = stageSpanMm(); // ruler guides run across the stage and stop at its sides (see stageSpanMm)
+  S.doc.guides.v.forEach((x, i) => { const e = document.createElement('div'); e.className = 'uguide v'; e.dataset.axis = 'v'; e.dataset.i = i; Object.assign(e.style, { left: (x - 3 * px) + 'mm', width: 6 * px + 'mm', top: sp.y0 + 'mm', height: (sp.y1 - sp.y0) + 'mm' }); g.append(e); });
+  S.doc.guides.h.forEach((y, i) => { const e = document.createElement('div'); e.className = 'uguide h'; e.dataset.axis = 'h'; e.dataset.i = i; Object.assign(e.style, { top: (y - 3 * px) + 'mm', height: 6 * px + 'mm', left: sp.x0 + 'mm', width: (sp.x1 - sp.x0) + 'mm' }); g.append(e); });
 }
 
 function renderOverlay() {
@@ -267,14 +268,22 @@ function renderOverlay() {
   }
 }
 
+// The stage (the page and the grey around it) in page mm, 1 px in from each side. Guide and snap lines run across it
+// and stop there: a line reaching past the stage makes the work area scroll, and the scroll bars then shift the page.
+function stageSpanMm() {
+  const st = $('stage').getBoundingClientRect(), r = pageEl.getBoundingClientRect(), k = r.width / S.doc.pageW;
+  return { x0: (st.left - r.left + 1) / k, x1: (st.right - r.left - 1) / k, y0: (st.top - r.top + 1) / k, y1: (st.bottom - r.top - 1) / k };
+}
+
 function showSnapLines(lines) {
   const ov = pageEl.querySelector('#overlay');
   ov.querySelectorAll('.snapline').forEach(e => e.remove());
-  const lw = 1 / pxPerMm();
-  for (const l of lines || []) {
+  if (!lines || !lines.length) return;
+  const lw = 1 / pxPerMm(), sp = stageSpanMm();
+  for (const l of lines) {
     const e = document.createElement('div'); e.className = 'snapline';
-    if (l.axis === 'x') Object.assign(e.style, { left: (l.v - lw / 2) + 'mm', top: '-1000mm', width: lw + 'mm', height: '3000mm' });
-    else Object.assign(e.style, { top: (l.v - lw / 2) + 'mm', left: '-1000mm', height: lw + 'mm', width: '3000mm' });
+    if (l.axis === 'x') Object.assign(e.style, { left: (l.v - lw / 2) + 'mm', top: sp.y0 + 'mm', width: lw + 'mm', height: (sp.y1 - sp.y0) + 'mm' });
+    else Object.assign(e.style, { top: (l.v - lw / 2) + 'mm', left: sp.x0 + 'mm', height: lw + 'mm', width: (sp.x1 - sp.x0) + 'mm' });
     ov.append(e);
   }
 }
@@ -2933,6 +2942,8 @@ function wire() {
   $('pages-resizer').addEventListener('pointerdown', startPagesResize);
   $('pages-resizer').addEventListener('dblclick', resetPagesWidth);
   ws.addEventListener('scroll', () => drawRulers());
+  // the ruler guides span the stage (stageSpanMm): drawn again when it changes size (window, side panels, zoom)
+  new ResizeObserver(() => { if (pageEl) renderGuides(); }).observe($('stage'));
   ws.addEventListener('pointermove', (e) => { if (!pageEl) return; mouseMm = mmFromEvent(e); drawRulers(); $('st-pos').textContent = `${fmt(mouseMm.x)}, ${fmt(mouseMm.y)} mm`; });
   ws.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(S.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e); } }, { passive: false });
   $('ruler-h').addEventListener('pointerdown', (e) => startNewGuide(e, 'h'));
