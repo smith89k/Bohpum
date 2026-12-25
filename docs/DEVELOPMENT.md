@@ -192,6 +192,7 @@ The app's own text uses the fonts of Sastra PDF, shipped in `src/fonts` (same fi
 | Space+drag, middle mouse | Pan |
 | Ctrl+M | Master page |
 | PageUp / PageDown | Previous / next page |
+| Ctrl+click / Shift+click a page (Pages panel) | Select several pages: drag to move them all; right-click to duplicate, move or delete them |
 | Alt+F, E, I, A, M, V, H / F10 | Open the File, Edit, Insert, Arrange, Mailings, View, Help menu / the File menu |
 
 ## Known limits of `.pub` import

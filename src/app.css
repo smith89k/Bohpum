@@ -187,8 +187,10 @@ body.page-dragging, body.page-dragging * { cursor: grabbing !important; }
 .pthumb { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
 .pthumb .tw { background: #fff; box-shadow: 0 0 0 1px var(--line-2), 0 1px 3px rgba(0,0,0,.12); overflow: hidden; position: relative; }
 .pthumb.active .tw { box-shadow: 0 0 0 2px var(--accent), 0 2px 6px rgba(0,0,0,.15); }
+/* the other selected pages (Ctrl+click, Shift+click): the open page's green edge, lighter */
+.pthumb.picked .tw { box-shadow: 0 0 0 2px var(--accent-line), 0 0 0 5px var(--accent-soft); }
 .pthumb .pn { font-size: 11.5px; color: var(--ink-2); }
-.pthumb.active .pn { color: var(--accent); font-weight: 600; }
+.pthumb.active .pn, .pthumb.picked .pn { color: var(--accent); font-weight: 600; }
 .pthumb.master .pn::before { content: "◆ "; color: var(--gold); }
 
 /* minmax(0, …): the rulers' canvases are drawn at the screen's scale (125 % = 1.25 × the pixels); that size must

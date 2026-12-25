@@ -18,7 +18,8 @@ const S = {
   doc: newDoc(210, 297), path: null, dirty: false, page: 0, master: false,
   sel: new Set(), tool: 'select', zoom: 1, editing: null, justCreated: null,
   hist: [], hi: -1, mail: null, // mail: null | { list, at, preview, photos, asking, error } (not saved; src/mailings.js)
-   showGuides: true, settings: {}, savedRange: null, clip: null, space: false
+   showGuides: true, settings: {}, savedRange: null, clip: null, space: false,
+  pageSel: new Set(), pageAnchor: null // ids of the pages selected in the Pages panel (pickedPages), and where Shift+click starts
 };
 window.__bohpum = S; // handy for debugging
 
@@ -313,14 +314,46 @@ function resetPagesWidth() { setPagesWidth(null); drawRulers(); renderThumbs(); 
 // ---------------------------------------------------------------- thumbnails
 let thumbTimer = null;
 function scheduleThumbs() { clearTimeout(thumbTimer); thumbTimer = setTimeout(renderThumbs, 250); }
+// The places of the selected pages, in order. The open page is always one of them; when it is not in S.pageSel (another
+// page was opened, an undo) the old selection no longer counts and only the open page is selected.
+function pickedPages() {
+  const a = S.doc.pages;
+  if (!S.pageSel.has(a[S.page].id)) return [S.page];
+  return a.map((_, i) => i).filter(i => S.pageSel.has(a[i].id));
+}
+// A click on a page: alone = that page; Ctrl = add it or take it out; Shift = everything from the last clicked page
+// to this one (with Ctrl: added to the selection). The clicked page opens.
+function clickPage(e, i) {
+  if (S.master || !(e.ctrlKey || e.shiftKey)) return goPage(i);
+  finishEditing();
+  const a = S.doc.pages, picked = pickedPages();
+  let next = picked, open = i;
+  if (e.shiftKey) {
+    const at = picked.find(p => a[p].id === S.pageAnchor), from = at ?? S.page;
+    next = e.ctrlKey ? [...picked] : [];
+    for (let p = Math.min(from, i); p <= Math.max(from, i); p++) next.push(p);
+    S.pageAnchor = a[from].id;
+  } else if (!picked.includes(i)) {
+    next = [...picked, i]; S.pageAnchor = a[i].id;
+  } else {
+    if (picked.length === 1) return; // one page always stays selected
+    next = picked.filter(p => p !== i);
+    open = i === S.page ? next.reduce((b, p) => Math.abs(p - i) < Math.abs(b - i) ? p : b) : S.page; // the nearest one left
+  }
+  S.pageSel = new Set(next.map(p => a[p].id));
+  S.page = open; S.sel.clear();
+  renderAll();
+}
 function renderThumbs() {
   if (document.body.classList.contains('page-dragging')) return scheduleThumbs(); // not under a page being dragged
   const list = $('page-list');
   list.innerHTML = '';
   const W = S.doc.pageW, H = S.doc.pageH, v = viewDoc();
+  const picked = S.master ? [] : pickedPages();
   const tw = (pagesWidth - 50) / 130 * Math.min(130, 150 * W / H), th = tw * H / W; // they fill the panel's width
   const mk = (label, page, active, isMaster, onClick) => {
     const t = document.createElement('div'); t.className = 'pthumb' + (active ? ' active' : '') + (isMaster ? ' master' : '');
+    if (!isMaster && !active && picked.includes(v.pages.indexOf(page))) t.classList.add('picked');
     const box = document.createElement('div'); box.className = 'tw'; box.style.width = tw + 'px'; box.style.height = th + 'px';
     const pg = isMaster ? renderPage(v, { objects: v.master.objects }, { includeMaster: false }) : renderPage(v, page);
     pg.style.zoom = tw / (W * PXMM);
@@ -328,47 +361,59 @@ function renderThumbs() {
     const n = document.createElement('div'); n.className = 'pn'; n.textContent = label;
     t.append(box, n); t.onclick = onClick;
     t.dataset.page = isMaster ? 'master' : String(v.pages.indexOf(page));
-    t.title = isMaster ? 'Master page' : `Page ${label} – right-click for more`;
+    t.title = isMaster ? 'Master page' : `Page ${label} – Ctrl+click or Shift+click to select several, right-click for more`;
     list.append(t);
     fixLineHeights(pg);
   };
   // The master page only shows here while it is being edited (Ctrl+M / "Edit master page"), so a
   // one-page card doesn't look like it has two pages
   if (S.master) mk('Master page', null, true, true, () => setMaster(false));
-  v.pages.forEach((p, i) => mk(String(i + 1), p, !S.master && i === S.page, false, () => goPage(i)));
+  v.pages.forEach((p, i) => mk(String(i + 1), p, !S.master && i === S.page, false, (e) => clickPage(e, i)));
   $('page-count').textContent = S.doc.pages.length;
 }
 
-// Right-click on the page list: the page under the mouse becomes the current page, then the menu acts on it
+// Right-click on the page list: the page under the mouse becomes the current page, then the menu acts on it. On one of
+// several selected pages they stay selected, and Move, Duplicate and Delete act on all of them.
 function openPageCtx(e) {
   e.preventDefault();
   finishEditing();
   const t = e.target.closest('.pthumb');
   if (t && t.dataset.page === 'master') return showMenu(e, [['Back to pages', 'toggle-master', 'Ctrl+M', true]]);
-  if (t && (S.master || +t.dataset.page !== S.page)) goPage(+t.dataset.page);
-  const n = S.doc.pages.length, i = S.page, on = !!t;
+  const at = t && +t.dataset.page;
+  if (t && !S.master && at !== S.page && pickedPages().includes(at)) { S.page = at; S.sel.clear(); renderAll(); }
+  else if (t && (S.master || at !== S.page)) goPage(at);
+  const picked = pickedPages(), k = picked.length, n = S.doc.pages.length, on = !!t;
+  const what = k > 1 ? k + ' pages' : 'page';
   showMenu(e, [
-    ['Insert page after', 'page-add', '', true], ['Duplicate page', 'page-duplicate', '', on], '-',
-    ['Move up', 'page-up', '', on && i > 0], ['Move down', 'page-down', '', on && i < n - 1], '-',
-    ['Delete page', 'page-delete', '', on && n > 1], '-',
+    ['Insert page after', 'page-add', '', true], [`Duplicate ${what}`, 'page-duplicate', '', on], '-',
+    ['Move up', 'page-up', '', on && picked[k - 1] >= k], ['Move down', 'page-down', '', on && picked[0] < n - k], '-',
+    [`Delete ${what}`, 'page-delete', '', on && n > k], '-',
     [S.master ? 'Back to pages' : 'Edit master page', 'toggle-master', 'Ctrl+M', true]
   ]);
 }
 
 // Drag a page in the list to move it: a drop line shows where it lands, the list scrolls near its top or bottom
-// edge, Esc cancels. The moved page becomes the current page (one undo step). The master page stays put.
+// edge, Esc cancels. A selected page takes the other selected pages along; they land together, in their order. The page
+// that was dragged becomes the current page (one undo step). The master page stays put.
 let pageDragClick = false; // the click that ends a drag must not open the page under the mouse
 function startPageDrag(e) {
   const t = e.target.closest('.pthumb');
   if (e.button !== 0 || !t || t.dataset.page === 'master') return;
   const list = $('page-list'), from = +t.dataset.page, sx = e.clientX, sy = e.clientY;
-  let dragging = false, cancelled = false, to = from, y = sy, timer = null;
+  const picked = S.master ? [] : pickedPages();
+  // still holding Ctrl: the page joins the selection, as a Ctrl+click would have done
+  const moving = picked.includes(from) || (e.ctrlKey && !S.master) ? S.doc.pages.filter((_, i) => i === from || picked.includes(i)) : [S.doc.pages[from]];
+  const doc = S.doc;
+  let dragging = false, cancelled = false, next = null, y = sy, timer = null;
   const line = document.createElement('div'); line.className = 'page-drop'; line.hidden = true;
   const place = () => {
     const ts = [...list.querySelectorAll('.pthumb:not(.master)')];
-    to = ts.findIndex(x => { const b = x.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    let to = ts.findIndex(x => { const b = x.getBoundingClientRect(); return y < b.top + b.height / 2; });
     if (to < 0) to = ts.length;
-    line.hidden = to === from || to === from + 1; // its own place: nothing would change
+    const a = S.doc.pages, stay = (p) => !moving.includes(p);
+    next = [...a.slice(0, to).filter(stay), ...moving, ...a.slice(to).filter(stay)];
+    if (next.every((p, i) => p === a[i])) next = null; // their own place: nothing would change
+    line.hidden = !next;
     const last = ts[ts.length - 1];
     line.style.top = (to < ts.length ? ts[to].offsetTop - 8 : last.offsetTop + last.offsetHeight + 8) - 1.5 + 'px'; // mid-gap (gap 16)
   };
@@ -377,7 +422,7 @@ function startPageDrag(e) {
     const d = y < b.top + zone ? y - (b.top + zone) : y > b.bottom - zone ? y - (b.bottom - zone) : 0;
     if (d) { list.scrollTop += Math.max(-12, Math.min(12, d / 3)); place(); }
   };
-  const stop = () => { clearInterval(timer); line.remove(); t.classList.remove('dragged'); document.body.classList.remove('page-dragging'); window.removeEventListener('keydown', key, true); };
+  const stop = () => { clearInterval(timer); line.remove(); list.querySelectorAll('.dragged').forEach(x => x.classList.remove('dragged')); document.body.classList.remove('page-dragging'); window.removeEventListener('keydown', key, true); };
   const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancelled = true; stop(); } };
   dragLoop(e, (ev) => {
     y = ev.clientY;
@@ -385,7 +430,8 @@ function startPageDrag(e) {
     if (!dragging) {
       if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
       dragging = true; finishEditing();
-      t.classList.add('dragged'); document.body.classList.add('page-dragging'); list.append(line);
+      for (const p of moving) list.querySelector(`.pthumb[data-page="${S.doc.pages.indexOf(p)}"]`).classList.add('dragged');
+      document.body.classList.add('page-dragging'); list.append(line);
       window.addEventListener('keydown', key, true);
       timer = setInterval(edgeScroll, 16);
     }
@@ -395,22 +441,22 @@ function startPageDrag(e) {
     pageDragClick = true; setTimeout(() => { pageDragClick = false; });
     if (cancelled) return;
     stop();
-    if (to === from || to === from + 1) return;
-    const a = S.doc.pages, [p] = a.splice(from, 1), j = to > from ? to - 1 : to;
-    a.splice(j, 0, p);
-    S.master = false; S.page = j; S.sel.clear();
+    if (!next || S.doc !== doc) return; // an undo during the drag: these pages are the old ones
+    const p = S.doc.pages[from];
+    S.doc.pages = next; S.pageSel = new Set(moving.map(x => x.id));
+    S.master = false; S.page = next.indexOf(p); S.sel.clear();
     commit(); renderAll();
   });
 }
 
 function goPage(i) {
   finishEditing();
-  S.master = false; S.page = Math.max(0, Math.min(S.doc.pages.length - 1, i)); S.sel.clear();
+  S.master = false; S.page = Math.max(0, Math.min(S.doc.pages.length - 1, i)); S.sel.clear(); S.pageSel.clear();
   renderAll();
 }
 function setMaster(v) {
   finishEditing();
-  S.master = v; S.sel.clear(); renderAll();
+  S.master = v; S.sel.clear(); S.pageSel.clear(); renderAll();
   toast(v ? 'Editing the master page – items here appear on every page.' : 'Back to the pages.');
 }
 
@@ -2019,31 +2065,39 @@ async function resetRatio(o) {
 }
 
 // ---------------------------------------------------------------- pages
+// Duplicate, delete and move act on the pages selected in the Pages panel (pickedPages): one, or several
 function addPage(dup = false) {
   finishEditing();
-  const p = dup ? { ...clone(S.doc.pages[S.page]), id: uid(), objects: cloneObjects(S.doc.pages[S.page].objects) } : newPage();
-  S.doc.pages.splice(S.page + 1, 0, p);
-  S.page += 1; S.master = false; S.sel.clear();
+  const a = S.doc.pages, from = dup ? pickedPages() : [S.page], at = from[from.length - 1] + 1; // copies go after the last one
+  const made = dup ? from.map(i => ({ ...clone(a[i]), id: uid(), objects: cloneObjects(a[i].objects) })) : [newPage()];
+  a.splice(at, 0, ...made);
+  S.page = at + from.indexOf(S.page); S.pageSel = new Set(made.map(p => p.id)); S.master = false; S.sel.clear();
   commit(); renderAll();
 }
 async function deletePage() {
-  if (S.doc.pages.length <= 1) return toast('A publication needs at least one page.');
-  const p = S.doc.pages[S.page];
-  if (p.objects.length && !(await confirmBox(`Delete page ${S.page + 1}?`, 'Its contents will be removed.', 'Delete'))) return;
-  S.doc.pages.splice(S.page, 1);
-  S.page = Math.min(S.page, S.doc.pages.length - 1); S.sel.clear();
+  const picked = pickedPages(), gone = picked.map(i => S.doc.pages[i]), k = gone.length;
+  if (S.doc.pages.length <= k) return toast('A publication needs at least one page.');
+  if (gone.some(p => p.objects.length) && !(await (k > 1
+    ? confirmBox(`Delete ${k} pages?`, 'Their contents will be removed.', 'Delete')
+    : confirmBox(`Delete page ${S.page + 1}?`, 'Its contents will be removed.', 'Delete')))) return;
+  S.doc.pages = S.doc.pages.filter(p => !gone.includes(p));
+  S.page = Math.min(picked[0], S.doc.pages.length - 1); S.sel.clear(); S.pageSel.clear();
   commit(); renderAll();
 }
+// Each selected page moves one place up (d = -1) or down (1); those already at the end of the list stay there
 function movePage(d) {
-  const i = S.page, j = i + d;
-  if (j < 0 || j >= S.doc.pages.length) return;
-  const a = S.doc.pages; [a[i], a[j]] = [a[j], a[i]]; S.page = j;
+  const a = S.doc.pages, open = a[S.page], picked = pickedPages(), moving = picked.map(i => a[i]);
+  for (const i of d < 0 ? picked : picked.reverse()) {
+    const j = i + d;
+    if (j >= 0 && j < a.length && !moving.includes(a[j])) [a[i], a[j]] = [a[j], a[i]];
+  }
+  S.page = a.indexOf(open);
   commit(); renderAll();
 }
 
 // ---------------------------------------------------------------- files
 function loadDoc(doc, path) {
-  S.doc = withDefaults(doc); S.path = path; S.page = 0; S.master = false; S.sel.clear(); S.editing = null; S.mail = null;
+  S.doc = withDefaults(doc); S.path = path; S.page = 0; S.master = false; S.sel.clear(); S.pageSel.clear(); S.editing = null; S.mail = null;
   resetHistory(); setDirty(false);
   if (S.doc.merge) loadMailList(true);
   renderAll();
