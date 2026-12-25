@@ -25,6 +25,12 @@ Newest first; the app's own What's new window is src/notes.js. Every release get
 "New in this version:", then one line per change, "- Name: what it does, in plain words." One line each, no wrapping.
 scripts/check-notes.js stops the build without it.)
 
+### 0.3.4
+
+New in this version:
+- Select several pages: in the Pages list on the left, hold Ctrl and click to pick pages one by one, or hold Shift and click to pick a whole run. Drag one of them and they all move together.
+- Right-click selected pages: move them up or down, duplicate them or delete them all at once.
+
 ### 0.3.3
 
 New in this version:

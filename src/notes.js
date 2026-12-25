@@ -10,6 +10,10 @@ const KINDS = Object.freeze(['new', 'improved', 'fixed', 'removed']); // the win
 const N = (version, date, notes) => Object.freeze({ version, date, notes: Object.freeze(notes.map(([kind, text]) => Object.freeze({ kind, text }))) });
 
 const NOTES = Object.freeze([
+  N('0.3.4', '2026-12-25', [
+    ['new', 'Select several pages in the Pages list on the left: hold Ctrl and click to pick them one by one, or hold Shift and click to pick a whole run. Drag one of them and they all move together. Ctrl+Z puts them back.'],
+    ['improved', 'Right-click the selected pages to move them up or down, duplicate them or delete them all at once.']
+  ]),
   N('0.3.3', '2026-12-08', [
     ['fixed', 'Resizing or moving a box until it touches a guide no longer brings up scroll bars that make the page jump. The guide lines now stop at the edge of the grey area around the page.']
   ]),
